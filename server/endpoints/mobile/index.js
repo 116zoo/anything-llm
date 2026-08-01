@@ -3,6 +3,8 @@ const { MobileDevice } = require("../../models/mobileDevice");
 const { handleMobileCommand } = require("./utils");
 const { validDeviceToken, validRegistrationToken } = require("./middleware");
 const { reqBody } = require("../../utils/http");
+const { mobileError } = require("./errors");
+const { mobileCapabilities } = require("./capabilities");
 const {
   flexUserRoleValid,
   ROLES,
@@ -71,7 +73,12 @@ function mobileEndpoints(app) {
           id: Number(request.params.id),
         });
         if (!device)
-          return response.status(404).json({ error: "Device not found" });
+          return mobileError(
+            response,
+            404,
+            "device_not_found",
+            "Device not found"
+          );
         await MobileDevice.delete(device.id);
         return response.status(200).json({ message: "Device deleted" });
       } catch (e) {
@@ -131,7 +138,12 @@ function mobileEndpoints(app) {
         });
 
         if (result.error)
-          return response.status(400).json({ error: result.error });
+          return mobileError(
+            response,
+            400,
+            "device_registration_failed",
+            result.error
+          );
         return response.status(200).json({
           token: result.device.token,
           platform: MobileDevice.platform,
@@ -142,6 +154,15 @@ function mobileEndpoints(app) {
       }
     }
   );
+
+  app.get("/mobile/capabilities", [validDeviceToken], async (_, response) => {
+    try {
+      return response.status(200).json(mobileCapabilities());
+    } catch (e) {
+      console.error(e);
+      response.sendStatus(500).end();
+    }
+  });
 
   app.post(
     "/mobile/send/:command",

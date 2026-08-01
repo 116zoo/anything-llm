@@ -6,6 +6,17 @@ const { reqBody } = require("../../../utils/http");
 const prisma = require("../../../utils/prisma");
 const { getModelTag } = require("../../utils");
 const { MobileDevice } = require("../../../models/mobileDevice");
+const { mobileError } = require("../errors");
+
+const SUPPORTED_MOBILE_COMMANDS = [
+  "workspaces",
+  "workspace-content",
+  "model-tag",
+  "reset-chat",
+  "new-thread",
+  "stream-chat",
+  "unregister-device",
+];
 
 /**
  *
@@ -51,7 +62,12 @@ async function handleMobileCommand(request, response) {
       : await Workspace.get({ slug: String(body.workspaceSlug) });
 
     if (!workspace)
-      return response.status(400).json({ error: "Workspace not found" });
+      return mobileError(
+        response,
+        400,
+        "workspace_not_found",
+        "Workspace not found"
+      );
     const threads = [
       {
         id: 0,
@@ -94,7 +110,12 @@ async function handleMobileCommand(request, response) {
       : await Workspace.get({ slug: String(workspaceSlug) });
 
     if (!workspace)
-      return response.status(400).json({ error: "Workspace not found" });
+      return mobileError(
+        response,
+        400,
+        "workspace_not_found",
+        "Workspace not found"
+      );
     if (workspace.chatModel)
       return response.status(200).json({ model: workspace.chatModel });
     else return response.status(200).json({ model: getModelTag() });
@@ -107,7 +128,12 @@ async function handleMobileCommand(request, response) {
       : await Workspace.get({ slug: String(workspaceSlug) });
 
     if (!workspace)
-      return response.status(400).json({ error: "Workspace not found" });
+      return mobileError(
+        response,
+        400,
+        "workspace_not_found",
+        "Workspace not found"
+      );
     const threadId = threadSlug
       ? await prisma.workspace_threads.findFirst({
           where: {
@@ -133,7 +159,12 @@ async function handleMobileCommand(request, response) {
       : await Workspace.get({ slug: String(workspaceSlug) });
 
     if (!workspace)
-      return response.status(400).json({ error: "Workspace not found" });
+      return mobileError(
+        response,
+        400,
+        "workspace_not_found",
+        "Workspace not found"
+      );
     const { thread } = await WorkspaceThread.new(workspace, user?.id);
     return response.status(200).json({ thread });
   }
@@ -141,16 +172,31 @@ async function handleMobileCommand(request, response) {
   if (command === "stream-chat") {
     const { workspaceSlug = null, threadSlug = null, message } = body;
     if (!workspaceSlug)
-      return response.status(400).json({ error: "Workspace ID is required" });
+      return mobileError(
+        response,
+        400,
+        "workspace_id_required",
+        "Workspace ID is required"
+      );
     else if (!message)
-      return response.status(400).json({ error: "Message is required" });
+      return mobileError(
+        response,
+        400,
+        "message_required",
+        "Message is required"
+      );
 
     const workspace = user
       ? await Workspace.getWithUser(user, { slug: String(workspaceSlug) })
       : await Workspace.get({ slug: String(workspaceSlug) });
 
     if (!workspace)
-      return response.status(400).json({ error: "Workspace not found" });
+      return mobileError(
+        response,
+        400,
+        "workspace_not_found",
+        "Workspace not found"
+      );
     const thread = threadSlug
       ? await prisma.workspace_threads.findFirst({
           where: {
@@ -174,6 +220,8 @@ async function handleMobileCommand(request, response) {
       mode: "chat",
       user: user,
       sessionId: null,
+      // V1 mobile chat does not accept mobile-local files or context.
+      // Add a separate command before allowing client-provided context.
       attachments: [],
       reset: false,
     });
@@ -187,9 +235,10 @@ async function handleMobileCommand(request, response) {
     return response.status(200).json({ success: true });
   }
 
-  return response.status(400).json({ error: "Invalid command" });
+  return mobileError(response, 400, "invalid_command", "Invalid command");
 }
 
 module.exports = {
   handleMobileCommand,
+  SUPPORTED_MOBILE_COMMANDS,
 };

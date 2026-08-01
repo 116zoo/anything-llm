@@ -1,6 +1,7 @@
 const { MobileDevice } = require("../../../models/mobileDevice");
 const { SystemSettings } = require("../../../models/systemSettings");
 const { User } = require("../../../models/user");
+const { mobileError } = require("../errors");
 
 /**
  * Validates the device id from the request headers by checking if the device
@@ -13,22 +14,37 @@ async function validDeviceToken(request, response, next) {
   try {
     const token = request.header("x-anythingllm-mobile-device-token");
     if (!token)
-      return response.status(400).json({ error: "Device token is required" });
+      return mobileError(
+        response,
+        400,
+        "device_token_required",
+        "Device token is required"
+      );
 
     const device = await MobileDevice.get(
       { token: String(token) },
       { user: true }
     );
     if (!device)
-      return response.status(400).json({ error: "Device not found" });
+      return mobileError(response, 400, "device_not_found", "Device not found");
     if (!device.approved)
-      return response.status(400).json({ error: "Device not approved" });
+      return mobileError(
+        response,
+        400,
+        "device_not_approved",
+        "Device not approved"
+      );
 
     // If the device is associated with a user then we can associate it with the locals
     // so we can reuse it later.
     if (device.user) {
       if (device.user.suspended)
-        return response.status(400).json({ error: "User is suspended." });
+        return mobileError(
+          response,
+          400,
+          "user_suspended",
+          "User is suspended."
+        );
       response.locals.user = device.user;
     }
 
@@ -54,15 +70,21 @@ async function validRegistrationToken(request, response, next) {
     const authHeader = request.header("Authorization");
     const tempToken = authHeader ? authHeader.split(" ")[1] : null;
     if (!tempToken)
-      return response
-        .status(400)
-        .json({ error: "Registration token is required" });
+      return mobileError(
+        response,
+        400,
+        "registration_token_required",
+        "Registration token is required"
+      );
 
     const tempTokenData = MobileDevice.tempToken(tempToken);
     if (!tempTokenData)
-      return response
-        .status(400)
-        .json({ error: "Invalid or expired registration token" });
+      return mobileError(
+        response,
+        400,
+        "registration_token_invalid_or_expired",
+        "Invalid or expired registration token"
+      );
 
     // If in multi-user mode, we need to validate the user id
     // associated exists, is not banned and then associate with locals so we can reuse it later.
@@ -70,15 +92,22 @@ async function validRegistrationToken(request, response, next) {
     const multiUserMode = await SystemSettings.isMultiUserMode();
     if (multiUserMode) {
       if (!tempTokenData.userId)
-        return response
-          .status(400)
-          .json({ error: "User id not found in registration token" });
+        return mobileError(
+          response,
+          400,
+          "registration_user_missing",
+          "User id not found in registration token"
+        );
       const user = await User.get({ id: Number(tempTokenData.userId) });
-      if (!user) return response.status(400).json({ error: "User not found" });
+      if (!user)
+        return mobileError(response, 400, "user_not_found", "User not found");
       if (user.suspended)
-        return response
-          .status(400)
-          .json({ error: "User is suspended - cannot register device" });
+        return mobileError(
+          response,
+          400,
+          "user_suspended",
+          "User is suspended - cannot register device"
+        );
       response.locals.user = user;
     }
 
